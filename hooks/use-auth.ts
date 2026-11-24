@@ -7,7 +7,36 @@ type UseAuthOptions = {
   autoFetch?: boolean;
 };
 
+// Atalho só para desenvolvimento local: pula o login com um usuário de teste.
+// Liga com EXPO_PUBLIC_DEV_SKIP_LOGIN=1 (nunca em produção, graças ao __DEV__).
+const DEV_SKIP_LOGIN = __DEV__ && process.env.EXPO_PUBLIC_DEV_SKIP_LOGIN === "1";
+const DEV_USER: Auth.User = {
+  id: 0,
+  openId: "dev-local",
+  name: "Usuário de teste (local)",
+  avatarUrl: null,
+  email: "teste@local.dev",
+  loginMethod: "dev",
+  role: "admin",
+  lastSignedIn: new Date(),
+};
+
 export function useAuth(options?: UseAuthOptions) {
+  if (DEV_SKIP_LOGIN) {
+    return {
+      user: DEV_USER,
+      loading: false,
+      error: null,
+      isAuthenticated: true,
+      refresh: async () => {},
+      logout: async () => {},
+      updateUser: async (_updates: Partial<Auth.User>) => {},
+    };
+  }
+  return useRealAuth(options);
+}
+
+function useRealAuth(options?: UseAuthOptions) {
   const { autoFetch = true } = options ?? {};
   const [user, setUser] = useState<Auth.User | null>(null);
   const [loading, setLoading] = useState(true);

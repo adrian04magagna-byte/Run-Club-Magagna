@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 
-import { AppMark, C, Pill, Row, Screen, SectionTitle } from "@/components/run-ui";
+import { C, F, HeaderStat, HeaderStats, Pill, RoadHeader, RoadScreen, Row, SectionTitle } from "@/components/run-ui";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
@@ -128,12 +128,19 @@ export default function ProfileScreen() {
     router.replace("/login");
   };
 
-  return <Screen scroll>
-    <View style={styles.header}><View><Text style={styles.eyebrow}>SEU ESPAÇO</Text><Text style={styles.title}>Perfil</Text></View><AppMark size={42} /></View>
+  return <RoadScreen header={
+    <RoadHeader initial={(displayName || "R").slice(0, 1).toUpperCase()} date={isCoach ? "Treinador" : "Aluno aprovado"} title="Perfil">
+      <HeaderStats>
+        {isCoach
+          ? <><HeaderStat value={String(athletes.data?.length ?? 0)} label="alunos aprovados" /><HeaderStat value={String(pending.data?.length ?? 0)} label="pedidos" /></>
+          : <><HeaderStat value={`${weekKm.toFixed(1).replace(".", ",")} km`} label="em 7 dias" /><HeaderStat value={String(thisWeek.length)} label={thisWeek.length === 1 ? "atividade" : "atividades"} /></>}
+      </HeaderStats>
+    </RoadHeader>
+  }>
 
     <View style={styles.profileCard}>
       <ProfileAvatar uri={avatarUrl} name={displayName} size={68} />
-      <View style={styles.profileCopy}><Text style={styles.name}>{displayName}</Text><Text style={styles.profileDetail}>{profile.data?.email || user?.email || "Conta autenticada"}</Text><Pill label={isCoach ? "TREINADOR" : "ALUNA APROVADA"} tone="lime" /></View>
+      <View style={styles.profileCopy}><Text style={styles.name}>{displayName}</Text><Text style={styles.profileDetail}>{profile.data?.email || user?.email || "Conta autenticada"}</Text><Pill label={isCoach ? "Treinador" : "Aluno aprovado"} tone="lime" /></View>
     </View>
     <Pressable accessibilityRole="button" onPress={beginEdit} style={({ pressed }) => [styles.editLink, pressed && styles.pressed]}>
       <Ionicons name="create-outline" size={18} color={C.ink} />
@@ -163,9 +170,6 @@ export default function ProfileScreen() {
     </View> : notice ? <Text accessibilityLiveRegion="polite" style={styles.successNotice}>{notice}</Text> : null}
     {profile.error ? <Text style={styles.profileError}>Não foi possível atualizar os dados do perfil. Tente novamente.</Text> : null}
 
-    <View style={styles.gap} />
-    <SectionTitle title={isCoach ? "Sua turma" : "Seu momento"} />
-    <View style={styles.momentCard}>{isCoach ? <><View style={styles.momentItem}><Ionicons name="people-outline" size={21} color={C.ink} /><View><Text style={styles.momentValue}>{athletes.data?.length ?? 0}</Text><Text style={styles.momentLabel}>alunos aprovados</Text></View></View><View style={styles.momentLine} /><View style={styles.momentItem}><Ionicons name="hourglass-outline" size={21} color={C.ink} /><View><Text style={styles.momentValue}>{pending.data?.length ?? 0}</Text><Text style={styles.momentLabel}>pedidos pendentes</Text></View></View></> : <><View style={styles.momentItem}><Ionicons name="footsteps-outline" size={21} color={C.ink} /><View><Text style={styles.momentValue}>{weekKm.toFixed(1)} km</Text><Text style={styles.momentLabel}>registrados em 7 dias</Text></View></View><View style={styles.momentLine} /><View style={styles.momentItem}><Ionicons name="flame-outline" size={21} color={C.ink} /><View><Text style={styles.momentValue}>{thisWeek.length}</Text><Text style={styles.momentLabel}>atividades registradas</Text></View></View></>}</View>
 
     <View style={styles.gap} />
     <SectionTitle title="Seu acompanhamento" />
@@ -177,46 +181,46 @@ export default function ProfileScreen() {
     </View>
     <View style={styles.gap} />
     <Pressable onPress={signOut} style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}><Ionicons name="log-out-outline" size={19} color={C.ink} /><Text style={styles.signOutText}>Sair da conta</Text></Pressable>
-  </Screen>;
+  </RoadScreen>;
 }
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, marginBottom: 23 },
-  eyebrow: { color: C.muted, fontSize: 10, fontWeight: "900", letterSpacing: 1.5, marginBottom: 5 },
-  title: { color: C.ink, fontSize: 31, fontWeight: "900", letterSpacing: -1.1 },
-  profileCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: 25, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  eyebrow: { color: C.muted, fontSize: 10, fontFamily: F.textBold, letterSpacing: 1.5, marginBottom: 5 },
+  title: { color: C.ink, fontSize: 31, fontFamily: F.textBold },
+  profileCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
   profileCopy: { flex: 1, gap: 5 },
-  name: { color: C.ink, fontSize: 19, fontWeight: "900" },
-  profileDetail: { color: C.muted, fontSize: 12, fontWeight: "700" },
+  name: { color: C.ink, fontSize: 19, fontFamily: F.textBold },
+  profileDetail: { color: C.muted, fontSize: 12, fontFamily: F.textSemi },
   editLink: { alignSelf: "flex-start", minHeight: 42, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 8, marginTop: 5 },
-  editLinkText: { color: C.ink, fontSize: 13, fontWeight: "900" },
-  editCard: { padding: 18, borderRadius: 23, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginTop: 8 },
-  editTitle: { color: C.ink, fontSize: 18, fontWeight: "900", marginBottom: 14 },
+  editLinkText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
+  editCard: { padding: 18, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginTop: 8 },
+  editTitle: { color: C.ink, fontSize: 18, fontFamily: F.textBold, marginBottom: 14 },
   photoPreview: { alignItems: "center", marginBottom: 10 },
-  photoButton: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.sky },
-  photoButtonText: { color: C.ink, fontSize: 13, fontWeight: "800" },
-  formHint: { color: C.muted, fontSize: 11, lineHeight: 16, fontWeight: "600", marginTop: 8 },
-  formLabel: { color: C.ink, fontSize: 12, fontWeight: "900", marginTop: 16, marginBottom: 7 },
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingHorizontal: 14, color: C.ink, fontSize: 14, fontWeight: "600" },
-  readOnly: { minHeight: 46, justifyContent: "center", paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
-  readOnlyText: { color: C.muted, fontSize: 13, fontWeight: "700" },
-  notice: { color: "#A74736", fontSize: 12, lineHeight: 17, fontWeight: "700", marginTop: 11 },
-  successNotice: { color: C.inkSoft, fontSize: 12, fontWeight: "800", marginTop: 7, paddingHorizontal: 4 },
-  profileError: { color: "#A74736", fontSize: 12, fontWeight: "700", marginTop: 8 },
+  photoButton: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.sky },
+  photoButtonText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
+  formHint: { color: C.muted, fontSize: 11, lineHeight: 16, fontFamily: F.text, marginTop: 8 },
+  formLabel: { color: C.ink, fontSize: 12, fontFamily: F.textBold, marginTop: 16, marginBottom: 7 },
+  input: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingHorizontal: 14, color: C.ink, fontSize: 14, fontFamily: F.text },
+  readOnly: { minHeight: 46, justifyContent: "center", paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
+  readOnlyText: { color: C.muted, fontSize: 13, fontFamily: F.textSemi },
+  notice: { color: "#A74736", fontSize: 12, lineHeight: 17, fontFamily: F.textSemi, marginTop: 11 },
+  successNotice: { color: C.inkSoft, fontSize: 12, fontFamily: F.textBold, marginTop: 7, paddingHorizontal: 4 },
+  profileError: { color: "#A74736", fontSize: 12, fontFamily: F.textSemi, marginTop: 8 },
   editActions: { flexDirection: "row", gap: 10, marginTop: 18 },
-  cancelButton: { flex: 1, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
-  cancelText: { color: C.ink, fontSize: 13, fontWeight: "800" },
-  saveButton: { flex: 1.3, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: C.lime },
-  saveText: { color: C.ink, fontSize: 13, fontWeight: "900" },
+  cancelButton: { flex: 1, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
+  cancelText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
+  saveButton: { flex: 1.3, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: C.lime },
+  saveText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
   disabled: { opacity: 0.55 },
   gap: { height: 30 },
-  momentCard: { flexDirection: "row", alignItems: "center", padding: 17, borderRadius: 21, backgroundColor: C.sand },
+  momentCard: { flexDirection: "row", alignItems: "center", padding: 17, borderRadius: 12, backgroundColor: C.sand },
   momentItem: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   momentLine: { width: 1, height: 38, backgroundColor: "#D9CBB3", marginHorizontal: 10 },
-  momentValue: { color: C.ink, fontSize: 16, fontWeight: "900" },
-  momentLabel: { color: C.inkSoft, fontSize: 10, fontWeight: "700", marginTop: 2 },
-  list: { paddingHorizontal: 16, borderRadius: 22, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
-  signOut: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 16 },
-  signOutText: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  momentValue: { color: C.ink, fontSize: 16, fontFamily: F.textBold },
+  momentLabel: { color: C.inkSoft, fontSize: 10, fontFamily: F.textSemi, marginTop: 2 },
+  list: { paddingHorizontal: 16, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  signOut: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderRadius: 12 },
+  signOutText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
   pressed: { opacity: 0.72 },
 });

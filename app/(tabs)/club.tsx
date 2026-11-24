@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { AppHeader, C, CoachNote, Pill, Screen, SectionTitle } from "@/components/run-ui";
+import { useRouter } from "expo-router";
+import { C, CoachNote, F, HeaderStat, HeaderStats, Pill, RoadHeader, RoadScreen, SectionTitle } from "@/components/run-ui";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
@@ -57,6 +58,8 @@ export default function ClubScreen() {
 }
 
 function CoachClub() {
+  const { user } = useAuth();
+  const router = useRouter();
   const utils = trpc.useUtils();
   const pending = trpc.club.pendingAthletes.useQuery();
   const athletes = trpc.club.athletes.useQuery();
@@ -166,8 +169,7 @@ function CoachClub() {
   if (pending.isLoading || athletes.isLoading || workouts.isLoading || feed.isLoading) return <LoadingState />;
 
   return (
-    <Screen scroll>
-      <AppHeader eyebrow="GESTÃO DO CLUBE" title="Sua turma" right={<View style={styles.countBadge}><Text style={styles.countNumber}>{athletes.data?.length ?? 0}</Text><Text style={styles.countLabel}>alunos</Text></View>} />
+    <RoadScreen header={<RoadHeader initial={(user?.name || "R").slice(0, 1).toUpperCase()} date="Gestão do clube" title="Sua turma" onAvatarPress={() => router.push("/(tabs)/profile")}><HeaderStats><HeaderStat value={String(athletes.data?.length ?? 0)} label="alunos" /></HeaderStats></RoadHeader>}>
       {pageError ? <View style={styles.errorCard}><Text style={styles.errorText}>Não foi possível carregar o clube agora. Tente novamente em instantes.</Text></View> : null}
       {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
 
@@ -236,11 +238,13 @@ function CoachClub() {
       )) : <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Tudo em dia</Text><Text style={styles.cardDetail}>Os registros manuais dos alunos aparecerão aqui para avaliação.</Text></View>}
       <View style={styles.gap} />
       <CoachNote label="STRAVA">O histórico Strava é particular do aluno: não aparece neste feed nem pode receber avaliação do Treinador. Esta área avalia apenas registros manuais enviados pelo aluno.</CoachNote>
-    </Screen>
+    </RoadScreen>
   );
 }
 
 function AthleteClub() {
+  const { user } = useAuth();
+  const router = useRouter();
   const utils = trpc.useUtils();
   const assignments = trpc.club.myAssignments.useQuery();
   const activities = trpc.club.myActivities.useQuery();
@@ -285,8 +289,7 @@ function AthleteClub() {
   if (assignments.isLoading || activities.isLoading) return <LoadingState />;
 
   return (
-    <Screen scroll>
-      <AppHeader eyebrow="SEU CLUBE" title="Meus treinos" />
+    <RoadScreen header={<RoadHeader initial={(user?.name || "R").slice(0, 1).toUpperCase()} date="Seu clube" title="Meus treinos" onAvatarPress={() => router.push("/(tabs)/profile")} />}>
       {pageError ? <View style={styles.errorCard}><Text style={styles.errorText}>Não foi possível carregar seus treinos. Tente novamente.</Text></View> : null}
       {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
       <SectionTitle title="Agenda" />
@@ -351,71 +354,71 @@ function AthleteClub() {
       )) : <View style={styles.emptyCard}><Text style={styles.cardDetail}>Seus treinos concluídos e comentários do treinador ficam guardados aqui.</Text></View>}
       <View style={styles.gap} />
       <CoachNote label="STRAVA">Conectaremos o Strava depois que o app de desenvolvedor for criado. Nenhuma atividade foi sincronizada ainda.</CoachNote>
-    </Screen>
+    </RoadScreen>
   );
 }
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.paper },
-  countBadge: { minWidth: 58, minHeight: 48, borderRadius: 16, backgroundColor: C.lime, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
-  countNumber: { color: C.ink, fontSize: 17, fontWeight: "900" },
-  countLabel: { color: C.ink, fontSize: 9, fontWeight: "800" },
+  countBadge: { minWidth: 58, minHeight: 48, borderRadius: 12, backgroundColor: C.lime, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  countNumber: { color: C.ink, fontSize: 17, fontFamily: F.textBold },
+  countLabel: { color: C.ink, fontSize: 9, fontFamily: F.textBold },
   gap: { height: 27 },
-  requestCard: { minHeight: 71, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 9, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.white },
-  avatar: { width: 39, height: 39, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: C.coral },
-  avatarText: { color: C.white, fontSize: 15, fontWeight: "900" },
+  requestCard: { minHeight: 71, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 9, borderWidth: 1, borderColor: C.line, borderRadius: 12, backgroundColor: C.white },
+  avatar: { width: 39, height: 39, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.asphalt },
+  avatarText: { color: C.white, fontSize: 15, fontFamily: F.textBold },
   flexCopy: { flex: 1, gap: 3 },
-  cardTitle: { color: C.ink, fontSize: 15, lineHeight: 20, fontWeight: "900" },
-  cardDetail: { color: C.muted, fontSize: 11, lineHeight: 16, fontWeight: "600" },
-  approveButton: { width: 38, height: 38, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.lime },
-  rejectButton: { width: 38, height: 38, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.stone },
+  cardTitle: { color: C.ink, fontSize: 15, lineHeight: 20, fontFamily: F.textBold },
+  cardDetail: { color: C.muted, fontSize: 11, lineHeight: 16, fontFamily: F.text },
+  approveButton: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.lime },
+  rejectButton: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.stone },
   pressed: { opacity: 0.72 },
-  emptyCard: { padding: 17, borderRadius: 18, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, gap: 4 },
-  emptyTitle: { color: C.ink, fontSize: 14, fontWeight: "900" },
-  formCard: { padding: 16, borderRadius: 21, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, gap: 9 },
-  formLabel: { color: C.ink, fontSize: 11, fontWeight: "900", marginTop: 9 },
-  stepEditor: { gap: 9, padding: 12, borderRadius: 16, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
+  emptyCard: { padding: 17, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, gap: 4 },
+  emptyTitle: { color: C.ink, fontSize: 14, fontFamily: F.textBold },
+  formCard: { padding: 16, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, gap: 9 },
+  formLabel: { color: C.ink, fontSize: 11, fontFamily: F.textBold, marginTop: 9 },
+  stepEditor: { gap: 9, padding: 12, borderRadius: 12, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line },
   stepEditorHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  stepEditorTitle: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  stepEditorTitle: { color: C.muted, fontSize: 9, fontFamily: F.textBold, letterSpacing: 1 },
   stepInstruction: { minHeight: 61, textAlignVertical: "top" },
-  addStep: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper },
-  addStepText: { color: C.ink, fontSize: 12, fontWeight: "800" },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 10, color: C.ink, backgroundColor: C.paper, fontSize: 13, fontWeight: "600" },
+  addStep: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper },
+  addStepText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
+  input: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 10, color: C.ink, backgroundColor: C.paper, fontSize: 13, fontFamily: F.text },
   choiceWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 3 },
   choice: { minHeight: 35, justifyContent: "center", paddingHorizontal: 11, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper },
   athleteChoice: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },
   choiceSelected: { borderColor: C.ink, backgroundColor: C.ink },
-  choiceText: { color: C.ink, fontSize: 11, fontWeight: "800" },
+  choiceText: { color: C.ink, fontSize: 11, fontFamily: F.textBold },
   choiceTextSelected: { color: C.white },
-  primaryButton: { minHeight: 49, borderRadius: 15, backgroundColor: C.lime, alignItems: "center", justifyContent: "center", marginTop: 8, paddingHorizontal: 12 },
-  primaryButtonText: { color: C.ink, fontSize: 13, fontWeight: "900" },
-  secondaryButton: { minHeight: 47, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, alignItems: "center", justifyContent: "center", marginTop: 9, paddingHorizontal: 10 },
-  secondaryText: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  primaryButton: { minHeight: 49, borderRadius: 12, backgroundColor: C.lime, alignItems: "center", justifyContent: "center", marginTop: 8, paddingHorizontal: 12 },
+  primaryButtonText: { color: C.ink, fontSize: 13, fontFamily: F.textBold },
+  secondaryButton: { minHeight: 47, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, alignItems: "center", justifyContent: "center", marginTop: 9, paddingHorizontal: 10 },
+  secondaryText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
   disabled: { opacity: 0.6 },
-  subheading: { color: C.muted, fontSize: 10, fontWeight: "900", letterSpacing: 1, marginTop: 15, marginBottom: 7 },
-  workoutCard: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 10, padding: 13, marginBottom: 8, borderWidth: 1, borderColor: C.line, borderRadius: 17, backgroundColor: C.white },
+  subheading: { color: C.muted, fontSize: 10, fontFamily: F.textBold, letterSpacing: 1, marginTop: 15, marginBottom: 7 },
+  workoutCard: { minHeight: 62, flexDirection: "row", alignItems: "center", gap: 10, padding: 13, marginBottom: 8, borderWidth: 1, borderColor: C.line, borderRadius: 12, backgroundColor: C.white },
   workoutSelected: { borderColor: C.limeDeep, backgroundColor: "#F5F9E4" },
-  activityCard: { padding: 15, borderRadius: 19, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginBottom: 10, gap: 9 },
+  activityCard: { padding: 15, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginBottom: 10, gap: 9 },
   activityTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   athleteIdentity: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
-  metricLine: { color: C.inkSoft, fontSize: 12, fontWeight: "800" },
-  athleteNote: { color: C.muted, fontSize: 12, lineHeight: 18, fontWeight: "600" },
+  metricLine: { color: C.inkSoft, fontSize: 12, fontFamily: F.textBold },
+  athleteNote: { color: C.muted, fontSize: 12, lineHeight: 18, fontFamily: F.text },
   reviewInput: { minHeight: 72, textAlignVertical: "top", marginTop: 4 },
-  smallPrimary: { minHeight: 43, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.lime, paddingHorizontal: 12 },
-  smallPrimaryText: { color: C.ink, fontSize: 12, fontWeight: "900" },
-  reviewed: { padding: 12, borderRadius: 14, backgroundColor: C.sky, gap: 4 },
-  reviewedTitle: { color: C.ink, fontSize: 11, fontWeight: "900" },
+  smallPrimary: { minHeight: 43, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.lime, paddingHorizontal: 12 },
+  smallPrimaryText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
+  reviewed: { padding: 12, borderRadius: 12, backgroundColor: C.sky, gap: 4 },
+  reviewedTitle: { color: C.ink, fontSize: 11, fontFamily: F.textBold },
   ratingRow: { flexDirection: "row", gap: 6 },
   starButton: { padding: 3 },
-  notice: { color: C.inkSoft, backgroundColor: C.sky, padding: 11, borderRadius: 13, marginBottom: 12, fontSize: 12, lineHeight: 17, fontWeight: "700" },
-  errorCard: { padding: 13, backgroundColor: "#F9D5CC", borderRadius: 14, marginBottom: 13 },
-  errorText: { color: "#762E21", fontSize: 12, lineHeight: 17, fontWeight: "700" },
-  athleteWorkout: { padding: 15, borderRadius: 20, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginBottom: 11, gap: 9 },
-  stepsCard: { padding: 12, borderRadius: 15, backgroundColor: C.paper, gap: 9, marginTop: 3 },
-  stepsTitle: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  notice: { color: C.inkSoft, backgroundColor: C.sky, padding: 11, borderRadius: 12, marginBottom: 12, fontSize: 12, lineHeight: 17, fontFamily: F.textSemi },
+  errorCard: { padding: 13, backgroundColor: "#F9D5CC", borderRadius: 12, marginBottom: 13 },
+  errorText: { color: "#762E21", fontSize: 12, lineHeight: 17, fontFamily: F.textSemi },
+  athleteWorkout: { padding: 15, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line, marginBottom: 11, gap: 9 },
+  stepsCard: { padding: 12, borderRadius: 12, backgroundColor: C.paper, gap: 9, marginTop: 3 },
+  stepsTitle: { color: C.muted, fontSize: 9, fontFamily: F.textBold, letterSpacing: 1 },
   stepRow: { flexDirection: "row", alignItems: "flex-start", gap: 9 },
   stepDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: C.limeDeep },
-  stepLabel: { color: C.ink, fontSize: 12, fontWeight: "900" },
+  stepLabel: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
   metricsInputRow: { flexDirection: "row", gap: 9 },
   metricInput: { flex: 1 },
 });
