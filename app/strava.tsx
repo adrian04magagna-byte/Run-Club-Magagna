@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as ExpoLinking from "expo-linking";
-import Svg, { Polyline } from "react-native-svg";
-import { Redirect, useRouter } from "expo-router";
+import Svg, { Line, Polyline } from "react-native-svg";
+import { useRouter } from "expo-router";
 
-import { BackButton, C, CoachNote, Pill, PrimaryButton, Screen, SectionTitle } from "@/components/run-ui";
+import { ChartTip, HoverColumns } from "@/components/run-charts";
+import { BackButton, C, CoachNote, Pill, PrimaryButton, Screen, SectionTitle, F } from "@/components/run-ui";
 import { MemberGate } from "@/components/member-gate";
-import { useAuth } from "@/hooks/use-auth";
+import { appWebUrl } from "@/constants/oauth";
 import { trpc } from "@/lib/trpc";
 import {
   RUN_CLUB_APP_SCHEME,
@@ -22,7 +23,7 @@ const PAGE_SIZE = 20;
 
 function getStravaRedirectUri(): string {
   if (Platform.OS === "web" && typeof window !== "undefined") {
-    return `${window.location.origin}${STRAVA_CALLBACK_PATH}`;
+    return appWebUrl(STRAVA_CALLBACK_PATH);
   }
   return ExpoLinking.createURL(STRAVA_CALLBACK_PATH, { scheme: RUN_CLUB_APP_SCHEME });
 }
@@ -64,22 +65,31 @@ function MetricTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Sparkline({ values }: { values: number[] }) {
-  const points = useMemo(() => {
+/** The stream along the run; the mouse (or a tap) reads the value at that point of the run. */
+function Sparkline({ values, unit, digits }: { values: number[]; unit: string; digits: number }) {
+  const [active, setActive] = useState<number | null>(null);
+  const [width, setWidth] = useState(0);
+  const sampled = useMemo(() => {
     const finite = values.filter((value) => Number.isFinite(value));
-    if (finite.length < 2) return "";
-    const sampled = downsampleSeries(finite, 100);
-    const low = Math.min(...sampled);
-    const high = Math.max(...sampled);
-    const range = high - low || 1;
-    return sampled.map((value, index) => {
-      const x = (index / Math.max(sampled.length - 1, 1)) * 316 + 2;
-      const y = 42 - ((value - low) / range) * 36;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
+    return finite.length < 2 ? [] : downsampleSeries(finite, 60);
   }, [values]);
-  if (!points) return null;
-  return <Svg width="100%" height={48} viewBox="0 0 320 48" preserveAspectRatio="none"><Polyline points={points} fill="none" stroke={C.limeDeep} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
+  if (!sampled.length) return null;
+  const low = Math.min(...sampled);
+  const high = Math.max(...sampled);
+  const range = high - low || 1;
+  const px = (index: number) => (index / Math.max(sampled.length - 1, 1)) * 316 + 2;
+  const py = (value: number) => 42 - ((value - low) / range) * 36;
+  const points = sampled.map((value, index) => `${px(index).toFixed(1)},${py(value).toFixed(1)}`).join(" ");
+  return (
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Svg width="100%" height={48} viewBox="0 0 320 48" preserveAspectRatio="none">
+        <Polyline points={points} fill="none" stroke={C.limeDeep} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+        {active !== null ? <Line x1={px(active)} x2={px(active)} y1={0} y2={48} stroke={C.asphalt} strokeWidth={1} /> : null}
+      </Svg>
+      <HoverColumns count={sampled.length} active={active} onChange={setActive} />
+      {active !== null && width ? <ChartTip x={(px(active) / 320) * width} width={width} top={-52} title={`aos ${Math.round((active / Math.max(sampled.length - 1, 1)) * 100)}% da corrida`} lines={[`${sampled[active].toFixed(digits)} ${unit}`]} /> : null}
+    </View>
+  );
 }
 
 function StreamCard({
@@ -106,7 +116,7 @@ function StreamCard({
         <Text style={styles.streamTitle}>{label}</Text>
         <Text style={styles.streamAverage}>média {average.toFixed(digits)} {unit}</Text>
       </View>
-      <Sparkline values={numbers} />
+      <Sparkline values={numbers} unit={unit} digits={digits} />
       <Text style={styles.streamRange}>mín. {min.toFixed(digits)} · máx. {max.toFixed(digits)} {unit}</Text>
     </View>
   );
@@ -365,7 +375,7 @@ function StravaHome() {
       </View>
 
       <CoachNote label="PRIVACIDADE" >
-        Este espaço é só seu. O Treinador e os outros alunos não podem ver atividades importadas do Strava. Elas também não entram no histórico avaliável do Clube.
+        Ao conectar, os treinadores veem suas corridas do Strava e seu mapa. Os outros alunos não veem. Você pode tirar essa permissão na aba Mapa quando quiser.
       </CoachNote>
 
       {status.isLoading ? <ActivityIndicator size="large" color={C.ink} style={styles.statusSpinner} /> : null}
@@ -378,10 +388,11 @@ function StravaHome() {
             <Text style={styles.connectedDate}>{status.data.connectedAt ? `Desde ${formatDate(status.data.connectedAt)}` : "Conta vinculada"}</Text>
           </View>
           <Text style={styles.connectionTitle}>Sua conta está conectada</Text>
-          <Text style={styles.connectionCopy}>Cada atualização consulta o Strava ao vivo. O app não grava as atividades nem as métricas no banco do Clube. Para excluir os dados da integração no Run Club, use “Desconectar e revogar acesso”; isso remove tokens, hash, escopos e estados OAuth locais. Para também retirar a autorização na Strava, remova Run Club Magagna em strava.com/settings/apps.</Text>
+          <Text style={styles.connectionCopy}>Cada atualização consulta o Strava ao vivo. Suas corridas só ficam guardadas no banco do Clube se você autorizar abaixo. Para excluir os dados da integração no Run Club, use “Desconectar e revogar acesso”; isso remove tokens, hash, escopos e estados OAuth locais. Para também retirar a autorização na Strava, remova Run Club Magagna em strava.com/settings/apps.</Text>
           <Pressable disabled={disconnect.isPending} onPress={disconnectAccount} style={({ pressed }) => [styles.disconnectButton, disconnect.isPending && styles.disabled, pressed && styles.pressed]}>
             {disconnect.isPending ? <ActivityIndicator color={C.ink} /> : <Text style={styles.disconnectText}>Desconectar e revogar acesso</Text>}
           </Pressable>
+          <StravaHistoryTest />
         </View>
       ) : status.data?.configured ? (
         <View style={styles.connectionCard}>
@@ -390,7 +401,7 @@ function StravaHome() {
           <Text style={styles.connectionCopy}>O app consulta nome e data das corridas, distância, tempos, ritmo, elevação e, quando disponíveis, frequência cardíaca, cadência, potência, temperatura, parciais e séries de sensores. A finalidade é mostrar seu histórico somente a você; activity:read não inclui atividades “Somente você”. Enquanto conectado, guardamos tokens OAuth criptografados, escopos e um hash do identificador Strava para manter o vínculo; o ID legível e as atividades/métricas não são salvos. Ao desconectar, removemos token, hash, escopos e estados OAuth locais; atividades removidas no Strava deixam de aparecer na próxima atualização.</Text>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consentAccepted }} onPress={() => setConsentAccepted((checked) => !checked)} style={styles.consentRow}>
             <View style={[styles.checkbox, consentAccepted && styles.checkboxChecked]}>{consentAccepted ? <Text style={styles.checkmark}>✓</Text> : null}</View>
-            <Text style={styles.consentText}>Entendi que o Run Club consultará minhas atividades sob demanda, que só eu as verei e que os tokens ficam criptografados no servidor enquanto conectado. Posso desconectar no app e revogar o acesso na Strava a qualquer momento.</Text>
+            <Text style={styles.consentText}>Entendi que o Run Club consultará minhas atividades sob demanda, que os treinadores verão minhas corridas e meu mapa e que os tokens ficam criptografados no servidor enquanto conectado. Posso desconectar no app e revogar o acesso na Strava a qualquer momento.</Text>
           </Pressable>
           <PrimaryButton label={start.isPending ? "Abrindo Strava…" : "Conectar minha conta Strava"} icon="arrow-forward" onPress={() => void connect()} />
           <Text style={styles.scopeNote}>Permissão solicitada: activity:read. O app não pede acesso a atividades privadas nesta etapa.</Text>
@@ -490,85 +501,115 @@ function StravaHome() {
 }
 
 export default function StravaScreen() {
-  const { user } = useAuth();
-  if (user?.role === "admin") return <Redirect href="/(tabs)/profile" />;
   return <MemberGate><StravaHome /></MemberGate>;
 }
 
+/** Test: with the member's own consent, copies their runs to the club database for later calculations. */
+function StravaHistoryTest() {
+  const [accepted, setAccepted] = useState(false);
+  const history = trpc.strava.historyStatus.useQuery();
+  const save = trpc.strava.saveHistory.useMutation({ onSuccess: () => history.refetch() });
+  const remove = trpc.strava.deleteHistory.useMutation({ onSuccess: () => { setAccepted(false); return history.refetch(); } });
+  const consented = history.data?.consented ?? false;
+  const saved = history.data?.saved ?? 0;
+  const busy = save.isPending || remove.isPending;
+  const blocked = busy || (!consented && !accepted);
+  return <View style={styles.historyBox}>
+    <Text style={styles.connectionTitle}>Guardar minhas corridas (teste)</Text>
+    <Text style={styles.connectionCopy}>Com sua autorização, o Run Club guarda data, distância, tempo, ritmo, elevação e, quando houver, frequência cardíaca e cadência das suas corridas, sem o mapa. Esses dados serão usados em testes de análise de treino. Você pode apagar tudo quando quiser.</Text>
+    {consented
+      ? <Text style={styles.connectionCopy}>{saved} corridas salvas, {history.data?.withStreams ?? 0} com métricas detalhadas. Cada envio busca métricas de mais 10 corridas.</Text>
+      : <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} onPress={() => setAccepted((checked) => !checked)} style={styles.historyConsent}>
+        <View style={[styles.checkbox, accepted && styles.checkboxChecked]}>{accepted ? <Text style={styles.checkmark}>✓</Text> : null}</View>
+        <Text style={styles.historyConsentText}>Autorizo guardar minhas corridas para esses testes.</Text>
+      </Pressable>}
+    {save.error ? <Text style={styles.errorText}>{save.error.message}</Text> : null}
+    <Pressable disabled={blocked} onPress={() => save.mutate({ consentAccepted: accepted })} style={({ pressed }) => [styles.disconnectButton, blocked && styles.disabled, pressed && styles.pressed]}>
+      {save.isPending ? <ActivityIndicator color={C.ink} /> : <Text style={styles.disconnectText}>{consented ? "Atualizar minhas corridas" : "Guardar minhas corridas"}</Text>}
+    </Pressable>
+    {consented ? <Pressable disabled={busy} onPress={() => remove.mutate()} style={({ pressed }) => [styles.disconnectButton, busy && styles.disabled, pressed && styles.pressed]}>
+      <Text style={styles.disconnectText}>Apagar tudo e retirar autorização</Text>
+    </Pressable> : null}
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  historyConsent: { flexDirection: "row", alignItems: "center", gap: 10 },
+  historyConsentText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17, fontFamily: F.textSemi },
+  historyBox: { gap: 10, marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: C.line },
   header: { marginBottom: 20 },
-  eyebrow: { color: C.muted, fontSize: 10, fontWeight: "900", letterSpacing: 1.55, marginBottom: 6 },
-  title: { color: C.ink, fontSize: 32, fontWeight: "900", letterSpacing: -1.1 },
-  headerText: { color: C.muted, fontSize: 13, lineHeight: 19, fontWeight: "600", marginTop: 8 },
+  eyebrow: { color: C.muted, fontSize: 11, fontFamily: F.textBold, letterSpacing: 1.55, marginBottom: 6 },
+  title: { color: C.ink, fontSize: 32, fontFamily: F.display, letterSpacing: 0 },
+  headerText: { color: C.muted, fontSize: 13, lineHeight: 19, fontFamily: F.text, marginTop: 8 },
   statusSpinner: { marginVertical: 26 },
-  connectionCard: { marginTop: 18, backgroundColor: C.white, borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 17, gap: 12 },
+  connectionCard: { marginTop: 18, backgroundColor: C.white, borderRadius: 14, padding: 17, gap: 12 },
   connectionTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  connectedDate: { flex: 1, textAlign: "right", color: C.muted, fontSize: 10, fontWeight: "700" },
-  connectionTitle: { color: C.ink, fontSize: 19, fontWeight: "900", letterSpacing: -0.35, marginTop: 2 },
-  connectionCopy: { color: C.inkSoft, fontSize: 12, lineHeight: 18, fontWeight: "600" },
+  connectedDate: { flex: 1, textAlign: "right", color: C.muted, fontSize: 11, fontFamily: F.textSemi },
+  connectionTitle: { color: C.ink, fontSize: 19, fontFamily: F.textBold, letterSpacing: -0.35, marginTop: 2 },
+  connectionCopy: { color: C.inkSoft, fontSize: 12, lineHeight: 18, fontFamily: F.text },
   consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 6 },
   checkbox: { width: 22, height: 22, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: C.muted, borderRadius: 6, marginTop: 1 },
   checkboxChecked: { backgroundColor: C.lime, borderColor: C.ink },
-  checkmark: { color: C.ink, fontSize: 15, lineHeight: 19, fontWeight: "900" },
-  consentText: { flex: 1, color: C.inkSoft, fontSize: 11, lineHeight: 17, fontWeight: "600" },
-  scopeNote: { color: C.muted, fontSize: 10, lineHeight: 15, fontWeight: "600" },
-  disconnectButton: { minHeight: 46, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.paper, marginTop: 3 },
-  disconnectText: { color: C.ink, fontSize: 12, fontWeight: "800" },
-  setupCard: { marginTop: 18, backgroundColor: C.white, borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 17, gap: 11 },
-  setupLabel: { color: C.ink, fontSize: 11, fontWeight: "900", marginTop: 4 },
-  callbackUri: { color: C.inkSoft, fontSize: 11, lineHeight: 16, padding: 10, borderRadius: 11, backgroundColor: C.paper, overflow: "hidden" },
+  checkmark: { color: C.ink, fontSize: 15, lineHeight: 19, fontFamily: F.textBold },
+  consentText: { flex: 1, color: C.inkSoft, fontSize: 12, lineHeight: 17, fontFamily: F.text },
+  scopeNote: { color: C.muted, fontSize: 11, lineHeight: 15, fontFamily: F.text },
+  disconnectButton: { minHeight: 46, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: C.paper, marginTop: 3 },
+  disconnectText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
+  setupCard: { marginTop: 18, backgroundColor: C.white, borderRadius: 14, padding: 17, gap: 11 },
+  setupLabel: { color: C.ink, fontSize: 12, fontFamily: F.textBold, marginTop: 4 },
+  callbackUri: { color: C.inkSoft, fontSize: 12, lineHeight: 16, padding: 10, borderRadius: 11, backgroundColor: C.paper, overflow: "hidden" },
   sectionGap: { height: 30 },
   listHeader: { marginBottom: 1 },
-  emptyCard: { padding: 18, borderRadius: 18, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
-  emptyTitle: { color: C.ink, fontSize: 15, fontWeight: "900" },
-  emptyText: { color: C.muted, fontSize: 12, lineHeight: 17, fontWeight: "600", marginTop: 5 },
+  emptyCard: { padding: 18, borderRadius: 12, backgroundColor: C.white },
+  emptyTitle: { color: C.ink, fontSize: 15, fontFamily: F.textBold },
+  emptyText: { color: C.muted, fontSize: 12, lineHeight: 17, fontFamily: F.text, marginTop: 5 },
   activityList: { gap: 10 },
-  activityCard: { overflow: "hidden", borderRadius: 18, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  activityCard: { overflow: "hidden", borderRadius: 18, backgroundColor: C.white },
   activityPress: { padding: 15 },
   activityTitleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   activityTitleCopy: { flex: 1 },
-  activityName: { color: C.ink, fontSize: 15, lineHeight: 20, fontWeight: "900" },
-  activitySub: { color: C.muted, fontSize: 10, lineHeight: 15, fontWeight: "700", marginTop: 3 },
-  activityChevron: { width: 27, height: 27, borderRadius: 10, backgroundColor: C.lime, color: C.ink, textAlign: "center", textAlignVertical: "center", fontSize: 20, lineHeight: 27, fontWeight: "800" },
+  activityName: { color: C.ink, fontSize: 15, lineHeight: 20, fontFamily: F.textBold },
+  activitySub: { color: C.muted, fontSize: 11, lineHeight: 15, fontFamily: F.textSemi, marginTop: 3 },
+  activityChevron: { width: 27, height: 27, borderRadius: 10, backgroundColor: C.lime, color: C.ink, textAlign: "center", textAlignVertical: "center", fontSize: 20, lineHeight: 27, fontFamily: F.displayBold },
   activityMetrics: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 13 },
-  activityMetric: { color: C.ink, fontSize: 12, fontWeight: "900" },
-  activityDot: { color: C.muted, fontSize: 13, fontWeight: "900" },
-  activityHeartrate: { color: C.muted, fontSize: 10, fontWeight: "700", marginTop: 5 },
+  activityMetric: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
+  activityDot: { color: C.muted, fontSize: 13, fontFamily: F.textBold },
+  activityHeartrate: { color: C.muted, fontSize: 11, fontFamily: F.textSemi, marginTop: 5 },
   detailContainer: { borderTopWidth: 1, borderTopColor: C.line, padding: 13, backgroundColor: "#FCFCF8" },
   detailCard: { gap: 14 },
   detailHeading: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   detailHeadingCopy: { flex: 1, gap: 3 },
-  stravaLink: { color: "#FC5200", fontSize: 11, fontWeight: "800", textDecorationLine: "underline", paddingVertical: 4 },
-  detailTitle: { color: C.ink, fontSize: 16, fontWeight: "900" },
-  detailHint: { color: C.muted, fontSize: 10, lineHeight: 15, fontWeight: "600" },
+  stravaLink: { color: "#FC5200", fontSize: 12, fontFamily: F.textBold, textDecorationLine: "underline", paddingVertical: 4 },
+  detailTitle: { color: C.ink, fontSize: 16, fontFamily: F.textBold },
+  detailHint: { color: C.muted, fontSize: 11, lineHeight: 15, fontFamily: F.text },
   metricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  metricTile: { width: "48%", minHeight: 59, justifyContent: "center", padding: 9, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
-  metricValue: { color: C.ink, fontSize: 14, fontWeight: "900" },
-  metricLabel: { color: C.muted, fontSize: 9, fontWeight: "700", marginTop: 2 },
+  metricTile: { width: "48%", minHeight: 59, justifyContent: "center", padding: 9, borderRadius: 12, backgroundColor: C.white },
+  metricValue: { color: C.ink, fontSize: 14, fontFamily: F.textBold },
+  metricLabel: { color: C.muted, fontSize: 10, fontFamily: F.textSemi, marginTop: 2 },
   splitsBlock: { gap: 7 },
-  subheading: { color: C.ink, fontSize: 12, fontWeight: "900" },
+  subheading: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
   splitRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.line },
-  splitLabel: { minWidth: 50, color: C.ink, fontSize: 10, fontWeight: "900" },
-  splitValue: { flex: 1, color: C.inkSoft, fontSize: 10, fontWeight: "700" },
-  splitExtra: { color: C.muted, fontSize: 9, fontWeight: "700" },
+  splitLabel: { minWidth: 50, color: C.ink, fontSize: 11, fontFamily: F.textBold },
+  splitValue: { flex: 1, color: C.inkSoft, fontSize: 11, fontFamily: F.textSemi },
+  splitExtra: { color: C.muted, fontSize: 10, fontFamily: F.textSemi },
   streamsBlock: { gap: 10, paddingTop: 6, borderTopWidth: 1, borderTopColor: C.line },
   streamIntro: { flexDirection: "row", alignItems: "center" },
   streamButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: C.sand },
-  streamButtonText: { color: C.ink, fontSize: 11, fontWeight: "900" },
+  streamButtonText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
   streamSpinner: { margin: 14 },
   streamList: { gap: 8 },
-  streamCard: { padding: 9, borderRadius: 12, backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
+  streamCard: { padding: 9, borderRadius: 12, backgroundColor: C.white },
   streamHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  streamTitle: { color: C.ink, fontSize: 10, fontWeight: "900" },
-  streamAverage: { color: C.inkSoft, fontSize: 9, fontWeight: "700" },
-  streamRange: { color: C.muted, fontSize: 9, fontWeight: "600" },
+  streamTitle: { color: C.ink, fontSize: 11, fontFamily: F.textBold },
+  streamAverage: { color: C.inkSoft, fontSize: 10, fontFamily: F.textSemi },
+  streamRange: { color: C.muted, fontSize: 10, fontFamily: F.text },
   refreshConnectionButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: C.sand },
-  disclaimer: { color: C.muted, fontSize: 9, lineHeight: 14, fontWeight: "600" },
-  footerPrivacy: { color: C.muted, fontSize: 10, lineHeight: 15, fontWeight: "600", textAlign: "center", marginTop: 14 },
-  notice: { color: C.inkSoft, backgroundColor: C.sky, padding: 11, borderRadius: 12, fontSize: 11, lineHeight: 16, fontWeight: "700", marginTop: 14 },
-  errorText: { color: "#A74736", fontSize: 11, lineHeight: 16, fontWeight: "700", marginVertical: 6 },
+  disclaimer: { color: C.muted, fontSize: 10, lineHeight: 14, fontFamily: F.text },
+  footerPrivacy: { color: C.muted, fontSize: 11, lineHeight: 15, fontFamily: F.text, textAlign: "center", marginTop: 14 },
+  notice: { color: C.inkSoft, backgroundColor: C.sky, padding: 11, borderRadius: 12, fontSize: 12, lineHeight: 16, fontFamily: F.textSemi, marginTop: 14 },
+  errorText: { color: "#A74736", fontSize: 12, lineHeight: 16, fontFamily: F.textSemi, marginVertical: 6 },
   loadMore: { minHeight: 47, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: C.sand, marginTop: 13 },
-  loadMoreText: { color: C.ink, fontSize: 12, fontWeight: "900" },
+  loadMoreText: { color: C.ink, fontSize: 12, fontFamily: F.textBold },
   disabled: { opacity: 0.55 },
   pressed: { opacity: 0.72 },
 });
